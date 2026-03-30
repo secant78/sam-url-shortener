@@ -1,0 +1,19 @@
+# SAM build output
+.aws-sam/
+
+# Node dependencies (installed per function during sam build)
+node_modules/
+src/create/node_modules/
+src/redirect/node_modules/
+
+# Environment / secrets
+.env
+.env.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/

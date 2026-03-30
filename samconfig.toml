@@ -1,0 +1,33 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# SAM CLI Configuration
+#
+# Usage:
+#   sam build                  # compile/package both functions
+#   sam deploy --guided        # first-time deploy (saves answers here)
+#   sam deploy                 # subsequent deploys using saved config
+#   sam local invoke CreateUrlFunction -e events/create.json
+#   sam local invoke RedirectUrlFunction -e events/redirect.json
+#   sam local start-api        # run API Gateway locally on http://127.0.0.1:3000
+#   sam delete                 # tear down the stack
+# ─────────────────────────────────────────────────────────────────────────────
+
+version = 0.1
+
+[default]
+[default.global.parameters]
+stack_name = "url-shortener"
+
+[default.build.parameters]
+cached = true
+parallel = true
+
+[default.deploy.parameters]
+stack_name        = "url-shortener"
+resolve_s3        = true          # let SAM create/manage the deployment bucket
+region            = "us-east-1"
+confirm_changeset = true
+capabilities      = "CAPABILITY_IAM"
+parameter_overrides = "TTLDays=30"
+
+[default.local_start_api.parameters]
+warm_containers = "EAGER"

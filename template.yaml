@@ -1,0 +1,130 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Serverless URL Shortener
+  Lambda + API Gateway (Proxy Integration) + DynamoDB with TTL
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Globals — applied to every AWS::Serverless::Function unless overridden
+# ─────────────────────────────────────────────────────────────────────────────
+Globals:
+  Function:
+    Runtime: nodejs20.x
+    Architectures:
+      - arm64          # Graviton2 — cheaper + faster for I/O-bound Lambdas
+    Timeout: 10
+    MemorySize: 256
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref UrlTable
+        BASE_URL: !Sub "https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod"
+  Api:
+    # Enable Lambda Proxy Integration by default for all routes
+    # (event.body, event.pathParameters, etc. are passed as-is to the handler)
+    EndpointConfiguration: REGIONAL
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Parameters
+# ─────────────────────────────────────────────────────────────────────────────
+Parameters:
+  TTLDays:
+    Type: Number
+    Default: 30
+    Description: Number of days before a short URL expires (DynamoDB TTL)
+    MinValue: 1
+    MaxValue: 365
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Resources
+# ─────────────────────────────────────────────────────────────────────────────
+Resources:
+
+  # ── DynamoDB Table ──────────────────────────────────────────────────────────
+  UrlTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain   # Don't wipe links on stack delete
+    Properties:
+      TableName: !Sub "${AWS::StackName}-urls"
+      BillingMode: PAY_PER_REQUEST   # On-demand — no capacity planning needed
+      AttributeDefinitions:
+        - AttributeName: shortId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: shortId
+          KeyType: HASH
+      # TTL: DynamoDB automatically deletes items whose `ttl` epoch < now
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+      # Point-in-time recovery for accidental deletion protection
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+
+  # ── POST /shorten ─── Create a new short URL ────────────────────────────────
+  CreateUrlFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-create"
+      CodeUri: src/create/
+      Handler: index.handler
+      Description: Validates a long URL, generates a 6-char ID, stores it in DynamoDB
+      Environment:
+        Variables:
+          TTL_DAYS: !Ref TTLDays
+      # Least-privilege: only allow Put/Get on our specific table
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UrlTable
+      Events:
+        CreateUrl:
+          Type: Api
+          Properties:
+            Path: /shorten
+            Method: POST
+
+  # ── GET /{shortId} ─── Redirect to original URL ─────────────────────────────
+  RedirectUrlFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-redirect"
+      CodeUri: src/redirect/
+      Handler: index.handler
+      Description: Looks up shortId in DynamoDB and returns a 301 redirect
+      # Read-only access — redirect function never writes
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref UrlTable
+      Events:
+        RedirectUrl:
+          Type: Api
+          Properties:
+            Path: /{shortId}
+            Method: GET
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Outputs
+# ─────────────────────────────────────────────────────────────────────────────
+Outputs:
+  ApiEndpoint:
+    Description: "API Gateway — base URL for the URL shortener"
+    Value: !Sub "https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod"
+    Export:
+      Name: !Sub "${AWS::StackName}-ApiEndpoint"
+
+  ShortenEndpoint:
+    Description: "POST to this endpoint with { \"url\": \"https://...\" }"
+    Value: !Sub "https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/shorten"
+
+  UrlTableName:
+    Description: "DynamoDB table storing short URL mappings"
+    Value: !Ref UrlTable
+    Export:
+      Name: !Sub "${AWS::StackName}-UrlTable"
+
+  CreateFunctionArn:
+    Description: "Create Lambda function ARN"
+    Value: !GetAtt CreateUrlFunction.Arn
+
+  RedirectFunctionArn:
+    Description: "Redirect Lambda function ARN"
+    Value: !GetAtt RedirectUrlFunction.Arn

@@ -1,0 +1,9 @@
+{
+  "httpMethod": "POST",
+  "path": "/shorten",
+  "headers": {
+    "Content-Type": "application/json"
+  },
+  "body": "{\"url\": \"not-a-valid-url\"}",
+  "isBase64Encoded": false
+}

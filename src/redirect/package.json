@@ -1,0 +1,10 @@
+{
+  "name": "url-shortener-redirect",
+  "version": "1.0.0",
+  "description": "Redirect handler for the URL shortener",
+  "main": "index.js",
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.0.0",
+    "@aws-sdk/lib-dynamodb": "^3.0.0"
+  }
+}

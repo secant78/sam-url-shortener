@@ -1,0 +1,9 @@
+{
+  "httpMethod": "POST",
+  "path": "/shorten",
+  "headers": {
+    "Content-Type": "application/json"
+  },
+  "body": "{\"url\": \"https://docs.aws.amazon.com/lambda/latest/dg/welcome.html\"}",
+  "isBase64Encoded": false
+}
